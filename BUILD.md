@@ -32,3 +32,27 @@ make all
 ## Compatibilidade do assembler
 
 O arquivo `gsm_engine.S` inclui `as_reg_compat.h` com `ABI_EABI64`, seguindo a implementação do GSM integrada ao OPL. O Makefile inclui `$(PS2SDK)/common/include` para que o cabeçalho do PS2SDK seja encontrado pelo pré-processador. Isso corrige a interpretação dos registradores `$t0` a `$t7` pelo assembler atual.
+
+## Compatibilidade com o PS2SDK atual
+
+As operações comuns de arquivos no EE usam a camada POSIX/newlib (`open`, `read`, `lseek` e `close`). O código mantém `fileXioMount`/`fileXioUmount` apenas para montar e desmontar partições PFS; nesse arquivo, `NEWLIB_PORT_AWARE` é definido antes de incluir os cabeçalhos FileXio, conforme o padrão usado pelo OPL. Os cabeçalhos antigos de I/O que não eram usados foram removidos de `gsm_api.c`. A tabela `off_on` mantém o alinhamento de 16 bytes no início do array, sem impor alinhamento de 16 bytes a cada elemento de 5 bytes.
+
+
+### PS2SDK toolchain compatibility
+
+The standalone loader no longer passes `-fshort-double`, which is not accepted by
+current PS2DEV GCC toolchains. The loader sources do not use `double`, so this
+legacy ABI switch is unnecessary. The embedded loader and fakehost IRX are
+declared as byte arrays (the representation emitted by `bin2s`), not pointers.
+The embedded ELF loader now validates its header, program-header table, and
+loadable segment bounds using `size_loader_elf` before copying any segment.
+
+
+### Correção da ABI do loader standalone
+
+O Makefile do loader não força mais `-mips3`, `-mlong64`, `-mhard-float`,
+`-mno-abicalls` nem `-EL`. Essas opções antigas contradizem o ABI e o modelo
+de registradores definidos pelo compilador EE do PS2SDK atual (o log mostrava
+`-mabi=n32` junto de `-mlong64` e `-mgp64` junto de `-mno-odd-spreg`). O loader
+agora herda a ABI padrão do PS2SDK e acrescenta somente `-ffreestanding` e
+`-fno-builtin`, que são as opções específicas necessárias ao código residente.
