@@ -1,0 +1,32 @@
+name: Build GSM Selector
+
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ps2homebrew/ps2homebrew:main
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Compile GSM
+        run: |
+          make clean
+          make all
+
+      - name: Upload GSM ELF files
+        uses: actions/upload-artifact@v4
+        with:
+          name: GSM-Selector-PS2
+          path: |
+            GSM.ELF
+            uncompressed GSM.ELF
+          if-no-files-found: error
