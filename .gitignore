@@ -1,0 +1,10 @@
+*.ELF
+*.elf
+*.o
+*.a
+*.map
+*.dump
+*.irx
+/*.s
+/modules/ds34usb/iop/*.s
+/loader/*.s
