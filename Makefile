@@ -6,7 +6,7 @@ EE_OBJS := gsm_engine.o gsm_api.o elf.o loader.o
 EE_OBJS += iomanx.o filexio.o ps2fs.o fakehost.o
 EE_OBJS += timer.o pad.o ds34usb_client.o iop_usbd.o iop_ds34usb.o
 	
-EE_INCS +=  -I$(PS2SDK)/ee/include -I$(PS2SDK)/ports/include -I$(GSKIT)/include -I$(GSKIT)/ee/dma/include -I$(GSKIT)/ee/gs/include -I$(GSKIT)/ee/toolkit/include
+EE_INCS +=  -I$(PS2SDK)/ee/include -I$(PS2SDK)/common/include -I$(PS2SDK)/ports/include -I$(GSKIT)/include -I$(GSKIT)/ee/dma/include -I$(GSKIT)/ee/gs/include -I$(GSKIT)/ee/toolkit/include
 
 EE_LIBS = -lmc -lpad -lfileXio -lpatches -ldebug -lc -lkernel -L$(GSKIT)/lib -lgskit -ldmakit
 

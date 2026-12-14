@@ -28,3 +28,7 @@ Com PS2SDK e GSKIT configurados no ambiente, execute na raiz do projeto:
 make clean
 make all
 ```
+
+## Compatibilidade do assembler
+
+O arquivo `gsm_engine.S` inclui `as_reg_compat.h` com `ABI_EABI64`, seguindo a implementação do GSM integrada ao OPL. O Makefile inclui `$(PS2SDK)/common/include` para que o cabeçalho do PS2SDK seja encontrado pelo pré-processador. Isso corrige a interpretação dos registradores `$t0` a `$t7` pelo assembler atual.

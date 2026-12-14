@@ -10,6 +10,10 @@
 #include <ee_cop0_defs.h>
 #include <syscallnr.h>
 
+/* Keep legacy GSM register names compatible with the current PS2SDK EE ABI. */
+#define ABI_EABI64
+#include <as_reg_compat.h>
+
 # -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 # GS Registers
