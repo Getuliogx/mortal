@@ -1,10 +1,12 @@
-EE_INCS := $(EE_INCS) -I$(PS2SDK)/sbv/include
+EE_INCS := $(EE_INCS) -DNEWLIB_PORT_AWARE -I$(PS2SDK)/sbv/include
 
-EE_CFLAGS  := -mips3 -ffreestanding -fno-builtin -G0 \
-		-mlong64 -mhard-float -mno-abicalls -O2 -EL -Wall \
+# Removed obsolete flags: -fshort-double (no longer exists in GCC), -mips3 (would
+# forbid the R5900 'sq' instruction used in wipeUserMem), -mlong64/-mhard-float/-EL
+# (already the default of the ps2 toolchain).
+EE_CFLAGS  := -ffreestanding -fno-builtin -G0 -mno-abicalls -O2 -Wall \
 		$(EE_INCS) $(EE_CFLAGS)
 
-EE_ASFLAGS := -EL -G0 $(EE_ASFLAGS)
+EE_ASFLAGS := -G0 $(EE_ASFLAGS)
 
 ###dlanor: adjust these three, for PS2Link compatibility tests
 ###dlanor: old LaunchELF used LA=0x90000, SA=0xB0000, SS=0x08000
@@ -29,7 +31,7 @@ EE_BIN = loader.elf
 
 EE_OBJS = loader.o
 
-EE_LIBS = -lpatches
+EE_LIBS = -lfileXio -lpatches
 ifeq ($(DEBUG),1)
 EE_LIBS += -ldebug
 endif

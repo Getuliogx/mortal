@@ -17,10 +17,13 @@
 #include <string.h>
 #include <debug.h>
 #include <sifrpc.h>
+#include <fileXio_rpc.h>
 #include <loadfile.h>
 #include <sbv_patches.h>
 #include <iopcontrol.h>
 #include <libmc.h>
+#include <fileio.h>
+#include <libhdd.h>
 #include <libpad.h>
 
 #include <gsKit.h>
@@ -63,10 +66,14 @@
 #define VGA_VMODE	4
 
 /// DTV 576 Progressive Scan (720x576)
+#ifndef GS_MODE_DTV_576P
 #define GS_MODE_DTV_576P  0x53
+#endif
 
 /// DTV 1080 Progressive Scan (1920x1080)
+#ifndef GS_MODE_DTV_1080P
 #define GS_MODE_DTV_1080P  0x54
+#endif
 
 // Prototypes for External Functions
 #define _GSM_ENGINE_ __attribute__((section(".gsm_engine")))		// Resident section
@@ -168,7 +175,7 @@ u32 predef_vmode_size = 	sizeof( predef_vmode ) / sizeof( predef_vmode[0] );
 //
 //	description	flag
 //	----------- ----
-static volatile off_on_struct off_on[2] __attribute__((aligned(16))) = {
+volatile static off_on_struct off_on[2] = {
 	{ "OFF", 	0},
 	{ "ON ", 	1}
 };//ends skip_videos definition
@@ -713,49 +720,49 @@ outer_loop_restart:
 			retval = paddata;
 			
 			if(retval == PAD_TRIANGLE)	{ //VGA
-				if (predef_vmode[predef_vmode_idx].category != VGA_VMODE) predef_vmode_idx = -1;
+				if (predef_vmode_idx == 999 || predef_vmode[predef_vmode_idx].category != VGA_VMODE) predef_vmode_idx = -1;
 				do
 				{
 					predef_vmode_idx++;
-					if(predef_vmode_idx > (predef_vmode_size - 1)) predef_vmode_idx = 0;
+					if(predef_vmode_idx > (int)(predef_vmode_size - 1)) predef_vmode_idx = 0;
 				}while (predef_vmode[predef_vmode_idx].category != VGA_VMODE);
 
 				updateflag = 1; //exit inner loop
 			}	
 			else if(retval == PAD_SQUARE){ //HDTV
-				if (predef_vmode[predef_vmode_idx].category != HDTV_VMODE) predef_vmode_idx = -1;
+				if (predef_vmode_idx == 999 || predef_vmode[predef_vmode_idx].category != HDTV_VMODE) predef_vmode_idx = -1;
 				do
 				{
 					predef_vmode_idx++;
-					if(predef_vmode_idx > (predef_vmode_size - 1)) predef_vmode_idx = 0;
+					if(predef_vmode_idx > (int)(predef_vmode_size - 1)) predef_vmode_idx = 0;
 				}while (predef_vmode[predef_vmode_idx].category != HDTV_VMODE);
 
 				updateflag = 1; //exit inner loop
 
 			}	
 			else if(retval == PAD_CIRCLE)	{ //NTSC/PAL
-				if (predef_vmode[predef_vmode_idx].category != SDTV_VMODE) predef_vmode_idx = -1;
+				if (predef_vmode_idx == 999 || predef_vmode[predef_vmode_idx].category != SDTV_VMODE) predef_vmode_idx = -1;
 				do
 				{
 					predef_vmode_idx++;
-					if(predef_vmode_idx > (predef_vmode_size - 1)) predef_vmode_idx = 0;
+					if(predef_vmode_idx > (int)(predef_vmode_size - 1)) predef_vmode_idx = 0;
 				}while (predef_vmode[predef_vmode_idx].category != SDTV_VMODE);
 
 				updateflag = 1; //exit inner loop
 			}	
 			else if(retval == PAD_CROSS)	{ //PS1 NTSC/PAL
-				if (predef_vmode[predef_vmode_idx].category != PS1_VMODE) predef_vmode_idx = -1;
+				if (predef_vmode_idx == 999 || predef_vmode[predef_vmode_idx].category != PS1_VMODE) predef_vmode_idx = -1;
 				do
 				{
 					predef_vmode_idx++;
-					if(predef_vmode_idx > (predef_vmode_size - 1)) predef_vmode_idx = 0;
+					if(predef_vmode_idx > (int)(predef_vmode_size - 1)) predef_vmode_idx = 0;
 				}while (predef_vmode[predef_vmode_idx].category != PS1_VMODE);
 
 				updateflag = 1; //exit inner loop
 			}
 			else if((retval == PAD_SELECT))	{ //Select Exit Method
 				exit_option_idx++;
-				if(exit_option_idx > (exit_option_size - 1)) exit_option_idx = 0;
+				if(exit_option_idx > (int)(exit_option_size - 1)) exit_option_idx = 0;
 				updateflag = 1; //exit inner loop
 			}
 			else if(retval == PAD_START)	{ //Exit GSM

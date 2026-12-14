@@ -30,17 +30,19 @@
 #include "kernel.h"
 #include "sifrpc.h"
 #include "loadfile.h"
+#include "fileio.h"
 #include "iopcontrol.h"
 #include "stdarg.h"
 #include "string.h"
 #include "malloc.h"
 #include "libmc.h"
 #include "iopheap.h"
-#include <fcntl.h>
-#include "unistd.h"
+#include "sys/fcntl.h"
 #include "sys/stat.h"
 #include "sys/ioctl.h"
+#include "fileXio_rpc.h"
 #include "errno.h"
+#include "libhdd.h"
 #include "sbv_patches.h"
 //--------------------------------------------------------------
 //#define DEBUG
@@ -89,6 +91,7 @@ typedef struct
 //--------------------------------------------------------------
 t_ExecData elfdata;
 
+int fileMode =  FIO_S_IRUSR | FIO_S_IWUSR | FIO_S_IXUSR | FIO_S_IRGRP | FIO_S_IWGRP | FIO_S_IXGRP | FIO_S_IROTH | FIO_S_IWOTH | FIO_S_IXOTH;
 char HDDpath[256];
 char partition[128];
 
@@ -121,64 +124,46 @@ static int tLoadElf(char *filename)
     elf_header_t *eh = (elf_header_t *)boot_elf;
     elf_pheader_t *eph;
 
-    int fd, size, file_size, i;
+    int fd, size, i;
 
 //NB: Coming here means pfs0: was mounted correctly earlier
-    if ((fd = open(filename, O_RDONLY)) < 0)
+    if ((fd = fileXioOpen(filename, O_RDONLY, fileMode)) < 0)
     {
-        dbgprintf("Failed to open %s\n",filename);
+        dbgprintf("Failed in fileXioOpen %s\n",filename);
         goto error;
     }
     dbgprintf("Opened file %s\n",filename);
-    file_size = (int)lseek(fd, 0, SEEK_END);
-    dbgprintf("File size = %i\n", file_size);
-    if (file_size < (int)sizeof(elf_header_t))
+    size = fileXioLseek(fd, 0, SEEK_END);
+    dbgprintf("File size = %i\n",size);
+    if (!size)
     {
-        dbgprintf("Invalid or unreadable ELF file size: %i\n", file_size);
-        close(fd);
+        dbgprintf("Failed in fileXioLseek\n");
+        fileXioClose(fd);
         goto error;
-    }
-    if (lseek(fd, 0, SEEK_SET) < 0 ||
-        read(fd, boot_elf, sizeof(elf_header_t)) != (int)sizeof(elf_header_t))
-    {
-        dbgprintf("Failed to read ELF header\n");
-        close(fd);
-        goto error;
-    }
+        }
+    fileXioLseek(fd, 0, SEEK_SET);
+    fileXioRead(fd, boot_elf, sizeof(elf_header_t));
     dbgprintf("Read elf header from file\n");
+    fileXioLseek(fd, eh->phoff, SEEK_SET);
     eph = (elf_pheader_t *)(boot_elf + eh->phoff);
-    size = eh->phnum * eh->phentsize;
-    if (size <= 0 || eh->phoff > (u32)file_size ||
-        size > file_size - (int)eh->phoff ||
-        lseek(fd, eh->phoff, SEEK_SET) < 0 ||
-        read(fd, (void *)eph, (size_t)size) != size)
-    {
-        dbgprintf("Failed to read ELF program headers\n");
-        close(fd);
-        goto error;
-    }
-    dbgprintf("Read %i bytes of program header(s) from file\n", size);
+    size=eh->phnum*eh->phentsize;
+    size=fileXioRead(fd, (void *)eph, size);
+    dbgprintf("Read %i bytes of program header(s) from file\n",size);
     for (i = 0; i < eh->phnum; i++)
     {
         if (eph[i].type != ELF_PT_LOAD)
         continue;
 
-        if (eph[i].offset > (u32)file_size ||
-            eph[i].filesz > (u32)file_size - eph[i].offset ||
-            lseek(fd, eph[i].offset, SEEK_SET) < 0 ||
-            read(fd, eph[i].vaddr, (size_t)eph[i].filesz) != (int)eph[i].filesz)
-        {
-            dbgprintf("Failed to read ELF segment %i\n", i);
-            close(fd);
-            goto error;
-        }
-        dbgprintf("Read %i bytes to %x\n", (int)eph[i].filesz, eph[i].vaddr);
+        fileXioLseek(fd, eph[i].offset, SEEK_SET);
+        size=eph[i].filesz;
+        size=fileXioRead(fd, eph[i].vaddr, size);
+        dbgprintf("Read %i bytes to %x\n", size, eph[i].vaddr);
         if (eph[i].memsz > eph[i].filesz)
             memset(eph[i].vaddr + eph[i].filesz, 0,
                    eph[i].memsz - eph[i].filesz);
     }       
 
-    close(fd);
+    fileXioClose(fd);
 //  fileXioUmount("pfs0:");     We leave the filesystem mounted now for fakehost
 
     if (_lw((u32)&eh->ident) != ELF_MAGIC)      // this should have already been
