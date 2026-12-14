@@ -19,8 +19,8 @@ jobs:
 
       - name: Compile GSM
         run: |
-          make clean
-          make all
+          make --trace clean
+          make --trace all
 
       - name: Upload GSM ELF files
         uses: actions/upload-artifact@v4
