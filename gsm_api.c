@@ -17,13 +17,10 @@
 #include <string.h>
 #include <debug.h>
 #include <sifrpc.h>
-#include <fileXio_rpc.h>
 #include <loadfile.h>
 #include <sbv_patches.h>
 #include <iopcontrol.h>
 #include <libmc.h>
-#include <fileio.h>
-#include <libhdd.h>
 #include <libpad.h>
 
 #include <gsKit.h>
@@ -171,7 +168,7 @@ u32 predef_vmode_size = 	sizeof( predef_vmode ) / sizeof( predef_vmode[0] );
 //
 //	description	flag
 //	----------- ----
-volatile static off_on_struct off_on[2] = {
+static volatile off_on_struct off_on[2] __attribute__((aligned(16))) = {
 	{ "OFF", 	0},
 	{ "ON ", 	1}
 };//ends skip_videos definition

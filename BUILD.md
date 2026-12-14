@@ -32,3 +32,7 @@ make all
 ## Compatibilidade do assembler
 
 O arquivo `gsm_engine.S` inclui `as_reg_compat.h` com `ABI_EABI64`, seguindo a implementação do GSM integrada ao OPL. O Makefile inclui `$(PS2SDK)/common/include` para que o cabeçalho do PS2SDK seja encontrado pelo pré-processador. Isso corrige a interpretação dos registradores `$t0` a `$t7` pelo assembler atual.
+
+## Compatibilidade com o PS2SDK atual
+
+As operações comuns de arquivos no EE usam a camada POSIX/newlib (`open`, `read`, `lseek` e `close`). O código mantém `fileXioMount`/`fileXioUmount` apenas para montar e desmontar partições PFS; nesse arquivo, `NEWLIB_PORT_AWARE` é definido antes de incluir os cabeçalhos FileXio, conforme o padrão usado pelo OPL. Os cabeçalhos antigos de I/O que não eram usados foram removidos de `gsm_api.c`. A tabela `off_on` mantém o alinhamento de 16 bytes no início do array, sem impor alinhamento de 16 bytes a cada elemento de 5 bytes.
