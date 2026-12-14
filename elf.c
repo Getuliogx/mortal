@@ -1,19 +1,16 @@
 //--------------------------------------------------------------
 //File name:    elf.c
 //--------------------------------------------------------------
-#define NEWLIB_PORT_AWARE
-
 #include <stdio.h>
 #include <tamtypes.h>
 #include <loadfile.h>
 #include <kernel.h>
 #include <sifrpc.h>
 #include <string.h>
+#include <fileio.h>
 #include <sys/stat.h>
 #include <fileXio_rpc.h>
-#include <io_common.h>
-#include <fcntl.h>
-#include <unistd.h>
+#include <sys/fcntl.h>
 
 #define MAX_PATH 1025
 
@@ -60,9 +57,10 @@ typedef struct
 #define MOUNT_LIMIT 4
 #define MAX_NAME 256
 char mountedParty[MOUNT_LIMIT][MAX_NAME];
-static int gen_fd[256]; //Allow up to 256 generic file handles
-static int gen_fd_initialized = 0;
+int gen_fd[256]; //Allow up to 256 generic file handles
+int gen_io[256]; //For each handle, also memorize io type
 int	latestMount = -1;
+int fileMode =  FIO_S_IRUSR | FIO_S_IWUSR | FIO_S_IXUSR | FIO_S_IRGRP | FIO_S_IWGRP | FIO_S_IXGRP | FIO_S_IROTH | FIO_S_IWOTH | FIO_S_IXOTH;
 
 //--------------------------------------------------------------
 //End of data declarations
@@ -186,26 +184,34 @@ limited:
 //--------------------------------------------------------------
 int genOpen(char *path, int mode)
 {
-	int i, fd;
+	int i, fd, io;
+	static int gen_fd_ready = 0;
+
+	if(!gen_fd_ready){ //mark all generic handles as free on first use
+		for(i=0; i<256; i++)
+			gen_fd[i] = -1;
+		gen_fd_ready = 1;
+	}
 
 	genLimObjName(path, 0);
-	if (!gen_fd_initialized) {
-		for (i = 0; i < 256; i++)
-			gen_fd[i] = -1;
-		gen_fd_initialized = 1;
-	}
 	for(i=0; i<256; i++)
 		if(gen_fd[i] < 0)
 			break;
 	if(i > 255)
 		return -1;
 
-	/* Use the PS2SDK newlib/POSIX I/O layer for all mounted devices. */
-	fd = open(path, mode);
+	if(!strncmp(path, "pfs", 3)){
+		fd = fileXioOpen(path, mode, fileMode);
+		io = 1;
+	}else{
+		fd = fioOpen(path, mode);
+		io = 0;
+	}
 	if(fd < 0)
 		return fd;
 
 	gen_fd[i] = fd;
+	gen_io[i] = io;
 	return i;
 }
 //------------------------------
@@ -217,7 +223,10 @@ int genLseek(int fd, int where, int how)
 	if((fd < 0) || (fd > 255) || (gen_fd[fd] < 0))
 		return -1;
 
-	return (int)lseek(gen_fd[fd], where, how);
+	if(gen_io[fd])
+		return fileXioLseek(gen_fd[fd], where, how);
+	else
+		return fioLseek(gen_fd[fd], where, how);
 }
 //------------------------------
 //endfunc genLseek
@@ -228,7 +237,10 @@ int genRead(int fd, void *buf, int size)
 	if((fd < 0) || (fd > 255) || (gen_fd[fd] < 0))
 		return -1;
 
-	return (int)read(gen_fd[fd], buf, (size_t)size);
+	if(gen_io[fd])
+		return fileXioRead(gen_fd[fd], buf, size);
+	else
+		return fioRead(gen_fd[fd], buf, size);
 }
 //------------------------------
 //endfunc genRead
@@ -241,7 +253,12 @@ int genClose(int fd)
 	if((fd < 0) || (fd > 255) || (gen_fd[fd] < 0))
 		return -1;
 
-	ret = close(gen_fd[fd]);
+	if(gen_io[fd]==1)
+		ret = fileXioClose(gen_fd[fd]);
+	else if(gen_io[fd]==0)
+		ret = fioClose(gen_fd[fd]);
+	else
+		return -1;
 	gen_fd[fd] = -1;
 	return ret;
 }
@@ -293,15 +310,12 @@ int checkELFheader(char *path)
 	if ((fd = genOpen(fullpath, O_RDONLY)) < 0) 
 		goto error;
 	size = genLseek(fd, 0, SEEK_END);
-	if (size < (int)sizeof(elf_header_t)){
+	if (!size){
 		genClose(fd);
 		goto error;
 	}
-	if (genLseek(fd, 0, SEEK_SET) < 0 ||
-	    genRead(fd, boot_elf, sizeof(elf_header_t)) != (int)sizeof(elf_header_t)){
-		genClose(fd);
-		goto error;
-	}
+	genLseek(fd, 0, SEEK_SET);
+	genRead(fd, boot_elf, sizeof(elf_header_t));
 	genClose(fd);
 
 	if ((_lw((u32)&eh->ident) != ELF_MAGIC) || eh->type != 2)
@@ -352,42 +366,29 @@ void RunLoaderElf(char *filename, char *party)
 
 /* NB: LOADER.ELF is embedded  */
 	boot_elf = loader_elf;
-	if (size_loader_elf < (int)sizeof(elf_header_t))
-		return;
 	eh = (elf_header_t *)boot_elf;
-	if (_lw((u32)&eh->ident) != ELF_MAGIC || eh->type != 2 ||
-	    eh->ehsize < sizeof(elf_header_t) ||
-	    eh->phentsize != sizeof(elf_pheader_t) ||
-	    eh->phoff > (u32)size_loader_elf ||
-	    eh->phnum > ((u32)size_loader_elf - eh->phoff) / eh->phentsize)
-		return;
+	if (_lw((u32)&eh->ident) != ELF_MAGIC)
+		while (1);
 
 	eph = (elf_pheader_t *)(boot_elf + eh->phoff);
 
-/* Validate all loadable segments before writing to their destination. */
+/* Scan through the ELF's program headers and copy them into RAM, then
+									zero out any non-loaded regions.  */
 	for (i = 0; i < eh->phnum; i++)
 	{
 		if (eph[i].type != ELF_PT_LOAD)
-			continue;
-		if (eph[i].filesz > eph[i].memsz ||
-		    eph[i].offset > (u32)size_loader_elf ||
-		    eph[i].filesz > (u32)size_loader_elf - eph[i].offset)
-			return;
-	}
+		continue;
 
-/* Scan the validated program headers and load their segments. */
-	for (i = 0; i < eh->phnum; i++)
-	{
-		if (eph[i].type != ELF_PT_LOAD)
-			continue;
 		pdata = (void *)(boot_elf + eph[i].offset);
 		memcpy(eph[i].vaddr, pdata, eph[i].filesz);
+
 		if (eph[i].memsz > eph[i].filesz)
-			memset((u8 *)eph[i].vaddr + eph[i].filesz, 0,
-			       eph[i].memsz - eph[i].filesz);
+			memset(eph[i].vaddr + eph[i].filesz, 0,
+					eph[i].memsz - eph[i].filesz);
 	}
 
 /* Let's go.  */
+	fioExit();
 	SifInitRpc(0);
 	SifExitRpc();
 	FlushCache(0);

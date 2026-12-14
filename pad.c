@@ -49,7 +49,7 @@ void waitAnyPadReady(void)
 }
 //---------------------------------------------------------------------------
 // setup one PAD
-int setup1Pad(port)
+int setup1Pad(int port)
 {
 	int i, state, modes;
 

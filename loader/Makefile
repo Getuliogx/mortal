@@ -1,10 +1,10 @@
-EE_INCS := $(EE_INCS) -I$(PS2SDK)/sbv/include
+EE_INCS := $(EE_INCS) -DNEWLIB_PORT_AWARE -I$(PS2SDK)/sbv/include
 
-# Use the ABI and target defaults supplied by the installed PS2SDK.
-# The legacy -mlong64/-mhard-float/-mno-abicalls switches conflict with
-# current PS2SDK GCC (EABI n32 / gp32). Keep only the loader-specific
-# freestanding options and the SBV include path.
-EE_CFLAGS  := -ffreestanding -fno-builtin $(EE_INCS) $(EE_CFLAGS)
+# Removed obsolete flags: -fshort-double (no longer exists in GCC), -mips3 (would
+# forbid the R5900 'sq' instruction used in wipeUserMem), -mlong64/-mhard-float/-EL
+# (already the default of the ps2 toolchain).
+EE_CFLAGS  := -ffreestanding -fno-builtin -G0 -mno-abicalls -O2 -Wall \
+		$(EE_INCS) $(EE_CFLAGS)
 
 EE_ASFLAGS := -G0 $(EE_ASFLAGS)
 
@@ -31,7 +31,7 @@ EE_BIN = loader.elf
 
 EE_OBJS = loader.o
 
-EE_LIBS = -lpatches
+EE_LIBS = -lfileXio -lpatches
 ifeq ($(DEBUG),1)
 EE_LIBS += -ldebug
 endif
