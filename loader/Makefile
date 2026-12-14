@@ -1,4 +1,4 @@
-EE_INCS := $(EE_INCS) -I$(PS2SDK)/sbv/include
+EE_INCS := $(EE_INCS) -DNEWLIB_PORT_AWARE -I$(PS2SDK)/sbv/include
 
 EE_CFLAGS  := -mips3 -ffreestanding -fno-builtin -G0 \
 		-fshort-double -mlong64 -mhard-float -mno-abicalls -O2 -EL -Wall \

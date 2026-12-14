@@ -119,7 +119,7 @@ typedef struct predef_vmode_struct {
 typedef struct off_on_struct {
 	char desc[4];
 	u8	value;
-} off_on_struct __attribute__((aligned(16)));
+} off_on_struct;
 
 typedef struct exit_struct {
 	char desc[22];
